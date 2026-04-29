@@ -1,0 +1,25 @@
+version: "3.9"
+
+services:
+  sherlock-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sherlock-web
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    # Resource limits — Sherlock is network-bound, not CPU-heavy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

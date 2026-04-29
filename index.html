@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sherlock — Username Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,700;1,300&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:         #0b0c0f;
+      --surface:    #111318;
+      --border:     #1f2230;
+      --border-lit: #2e3350;
+      --text:       #c8cdd8;
+      --muted:      #555c6e;
+      --accent:     #00e5a0;
+      --accent-dim: #00e5a022;
+      --warn:       #f0a500;
+      --warn-dim:   #f0a50015;
+      --danger:     #f05060;
+      --danger-dim: #f0506015;
+      --found:      #00e5a0;
+      --notfound:   #555c6e;
+      --error-c:    #f05060;
+      --mono: 'IBM Plex Mono', monospace;
+      --sans: 'IBM Plex Sans', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.6;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise grain overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.5;
+    }
+
+    /* ── Scanline ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+      );
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 24px 80px;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 40px 0 32px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+    }
+
+    .logo-text {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .logo-title {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.5px;
+    }
+
+    .logo-title span { color: var(--accent); }
+
+    .logo-sub {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    /* ── Ethics Banner ── */
+    .ethics {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin: 24px 0;
+      padding: 14px 18px;
+      background: var(--warn-dim);
+      border: 1px solid var(--warn);
+      border-left: 3px solid var(--warn);
+      border-radius: 4px;
+      font-size: 12px;
+      color: var(--warn);
+    }
+
+    .ethics-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+
+    .ethics strong { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 2px; }
+
+    /* ── Panel ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px;
+      background: #0d0e12;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .panel-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+
+    .panel-body { padding: 20px 18px; }
+
+    /* ── Form ── */
+    .form-group { margin-bottom: 18px; }
+
+    label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    textarea, input[type="number"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      resize: vertical;
+    }
+
+    textarea:focus, input[type="number"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-dim);
+    }
+
+    textarea { min-height: 80px; }
+
+    .form-hint {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    /* ── Row ── */
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 140px;
+      gap: 16px;
+      align-items: end;
+    }
+
+    /* ── Scan button ── */
+    .btn-scan {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 11px 20px;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .btn-scan:hover:not(:disabled) { opacity: 0.88; transform: translateY(-1px); }
+    .btn-scan:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* ── Progress ── */
+    #progress-section { display: none; margin-top: 24px; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .progress-bar-track {
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #00bfff);
+      border-radius: 2px;
+      width: 0%;
+      transition: width 0.3s ease;
+      animation: shimmer 1.5s infinite;
+    }
+
+    @keyframes shimmer {
+      0%   { filter: brightness(1); }
+      50%  { filter: brightness(1.3); }
+      100% { filter: brightness(1); }
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border: 2px solid rgba(0,229,160,0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results ── */
+    #results-section { display: none; margin-top: 24px; }
+
+    .results-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .results-stats {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .results-stats .accent { color: var(--accent); font-weight: 600; }
+
+    .export-btns { display: flex; gap: 8px; }
+
+    .btn-export {
+      padding: 6px 14px;
+      background: transparent;
+      border: 1px solid var(--border-lit);
+      border-radius: 3px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .btn-export:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0;
+    }
+
+    .tab {
+      padding: 9px 18px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    /* ── Table ── */
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead th {
+      position: sticky; top: 0;
+      background: #0d0e12;
+      padding: 10px 14px;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background 0.1s;
+    }
+
+    tbody tr:hover { background: rgba(255,255,255,0.02); }
+
+    tbody td {
+      padding: 9px 14px;
+      font-size: 13px;
+      vertical-align: middle;
+    }
+
+    td.platform { font-family: var(--mono); font-weight: 500; color: #dde; }
+
+    td.username-col {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .badge.found    { background: rgba(0,229,160,0.12); color: var(--found); }
+    .badge.notfound { background: rgba(85,92,110,0.15); color: var(--notfound); }
+    .badge.error    { background: var(--danger-dim); color: var(--error-c); }
+
+    td.url-col a {
+      color: #4eb8ff;
+      text-decoration: none;
+      font-family: var(--mono);
+      font-size: 11px;
+      word-break: break-all;
+    }
+
+    td.url-col a:hover { text-decoration: underline; }
+
+    /* ── Empty / error states ── */
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .empty-icon { font-size: 32px; margin-bottom: 10px; }
+
+    /* ── Error alert ── */
+    .alert-error {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--danger-dim);
+      border: 1px solid var(--danger);
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--danger);
+      margin-top: 16px;
+    }
+
+    /* ── Filter row ── */
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .filter-btn {
+      padding: 4px 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border-lit);
+      background: transparent;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      transition: all 0.15s;
+    }
+
+    .filter-btn.active-all   { border-color: var(--text); color: var(--text); }
+    .filter-btn.active-found { border-color: var(--accent); color: var(--accent); }
+    .filter-btn.active-nf    { border-color: var(--muted); color: var(--muted); }
+
+    /* ── Footer ── */
+    footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    footer a { color: var(--muted); text-decoration: underline; }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      .form-row { grid-template-columns: 1fr; }
+      .results-toolbar { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <svg class="logo-icon" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="20" cy="20" r="19" stroke="#1f2230" stroke-width="2"/>
+      <circle cx="18" cy="17" r="7" stroke="#00e5a0" stroke-width="1.5"/>
+      <line x1="23" y1="22" x2="31" y2="31" stroke="#00e5a0" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="18" cy="17" r="3" fill="#00e5a022"/>
+    </svg>
+    <div class="logo-text">
+      <div class="logo-title">SHER<span>LOCK</span></div>
+      <div class="logo-sub">Username Intelligence &amp; OSINT Tool</div>
+    </div>
+  </header>
+
+  <!-- Ethics warning -->
+  <div class="ethics">
+    <span class="ethics-icon">⚠</span>
+    <div>
+      <strong>Authorized &amp; Public OSINT Only</strong>
+      This tool searches only publicly available social network profiles.
+      Use it solely for legitimate research, identity verification, or security purposes
+      with explicit authorization. Misuse may violate local laws and platform Terms of Service.
+      The operator assumes no liability for misuse.
+    </div>
+  </div>
+
+  <!-- Scan form panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-dot"></span>
+      Scan Configuration
+    </div>
+    <div class="panel-body">
+      <div class="form-group">
+        <label>Usernames to search</label>
+        <textarea id="usernames-input" placeholder="Enter one username per line&#10;e.g. johndoe&#10;     janesmith" rows="4"></textarea>
+        <div class="form-hint">Supports up to 10 usernames · One per line or comma-separated</div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0">
+          <label>Per-site timeout (seconds)</label>
+          <input type="number" id="timeout-input" value="30" min="10" max="120" />
+        </div>
+        <button class="btn-scan" id="scan-btn" onclick="startScan()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Run Scan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Error alert -->
+  <div class="alert-error" id="error-alert">
+    <span>✖</span>
+    <span id="error-msg"></span>
+  </div>
+
+  <!-- Progress section -->
+  <div id="progress-section">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="spinner"></span>
+        Live Scan Progress
+      </div>
+      <div class="panel-body">
+        <div class="progress-label">
+          <span id="progress-text">Initialising…</span>
+          <span id="progress-pct">—</span>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results section -->
+  <div id="results-section">
+    <div class="results-toolbar">
+      <div class="results-stats" id="results-stats"></div>
+      <div class="export-btns">
+        <button class="btn-export" onclick="exportData('csv')">↓ CSV</button>
+        <button class="btn-export" onclick="exportData('json')">↓ JSON</button>
+        <button class="btn-export" onclick="clearResults()">✕ Clear</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="tabs" id="username-tabs"></div>
+      <div class="filter-row" id="filter-row">
+        <button class="filter-btn active-all" onclick="setFilter('all',this)">All</button>
+        <button class="filter-btn" onclick="setFilter('found',this)">Found</button>
+        <button class="filter-btn" onclick="setFilter('not_found',this)">Not Found</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Username</th>
+              <th>Status</th>
+              <th>Profile URL</th>
+            </tr>
+          </thead>
+          <tbody id="results-tbody"></tbody>
+        </table>
+        <div class="empty-state" id="empty-state" style="display:none">
+          <div class="empty-icon">🔍</div>
+          No results match the current filter.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Sherlock Web GUI · Powered by <a href="https://github.com/sherlock-project/sherlock" target="_blank">sherlock-project</a></span>
+    <span>For authorized OSINT use only</span>
+  </footer>
+</div>
+
+<script>
+  let currentJobId = null;
+  let pollInterval = null;
+  let allResults = {};
+  let activeUsername = null;
+  let activeFilter = 'all';
+
+  function parseUsernames(raw) {
+    return raw
+      .split(/[\n,]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
+  async function startScan() {
+    const raw = document.getElementById('usernames-input').value;
+    const usernames = parseUsernames(raw);
+    const timeout = parseInt(document.getElementById('timeout-input').value) || 30;
+
+    hideError();
+
+    if (!usernames.length) {
+      showError('Please enter at least one username.');
+      return;
+    }
+
+    if (usernames.length > 10) {
+      showError('Maximum 10 usernames per scan.');
+      return;
+    }
+
+    document.getElementById('scan-btn').disabled = true;
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('progress-section').style.display = 'block';
+    setProgress('Submitting scan request…', 0);
+
+    try {
+      const resp = await fetch('/api/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usernames, timeout }),
+      });
+
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+        throw new Error(err.detail || 'Scan request failed');
+      }
+
+      const data = await resp.json();
+      currentJobId = data.job_id;
+      startPolling(usernames.length);
+    } catch(e) {
+      showError(e.message);
+      resetUI();
+    }
+  }
+
+  function startPolling(total) {
+    let dots = 0;
+    pollInterval = setInterval(async () => {
+      try {
+        const resp = await fetch(`/api/jobs/${currentJobId}`);
+        const job = await resp.json();
+
+        if (job.status === 'running' || job.status === 'queued') {
+          const label = job.current_username
+            ? `Scanning: ${job.current_username}${'·'.repeat(dots % 4)}`
+            : 'Queued…';
+          const done = Object.keys(job.results || {}).length;
+          const pct = total ? Math.round((done / total) * 90) : 10;
+          setProgress(label, pct);
+          dots++;
+        } else if (job.status === 'done') {
+          clearInterval(pollInterval);
+          setProgress('Complete', 100);
+          setTimeout(() => renderResults(job), 400);
+        } else if (job.status === 'failed') {
+          clearInterval(pollInterval);
+          showError(job.error || 'Scan failed');
+          resetUI();
+        }
+      } catch(e) {
+        clearInterval(pollInterval);
+        showError('Lost connection to server');
+        resetUI();
+      }
+    }, 1200);
+  }
+
+  function setProgress(text, pct) {
+    document.getElementById('progress-text').textContent = text;
+    document.getElementById('progress-pct').textContent = pct + '%';
+    document.getElementById('progress-fill').style.width = pct + '%';
+  }
+
+  function renderResults(job) {
+    allResults = job.results || {};
+    document.getElementById('progress-section').style.display = 'none';
+    document.getElementById('scan-btn').disabled = false;
+
+    // Tabs
+    const tabsEl = document.getElementById('username-tabs');
+    tabsEl.innerHTML = '';
+    const usernames = Object.keys(allResults);
+    activeUsername = usernames[0] || null;
+
+    usernames.forEach(u => {
+      const tab = document.createElement('div');
+      tab.className = 'tab' + (u === activeUsername ? ' active' : '');
+      tab.textContent = u;
+      tab.onclick = () => {
+        activeUsername = u;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        renderTable();
+      };
+      tabsEl.appendChild(tab);
+    });
+
+    renderTable();
+
+    document.getElementById('results-section').style.display = 'block';
+  }
+
+  function renderTable() {
+    const rows = (allResults[activeUsername] || []).filter(r => {
+      if (activeFilter === 'found') return r.status === 'found';
+      if (activeFilter === 'not_found') return r.status === 'not_found';
+      return true;
+    });
+
+    const tbody = document.getElementById('results-tbody');
+    tbody.innerHTML = '';
+
+    const all = allResults[activeUsername] || [];
+    const found = all.filter(r => r.status === 'found').length;
+
+    document.getElementById('results-stats').innerHTML =
+      `<span class="accent">${found}</span> found · ${all.length} platforms checked · username: <span class="accent">${activeUsername}</span>`;
+
+    if (!rows.length) {
+      document.getElementById('empty-state').style.display = 'block';
+      return;
+    }
+    document.getElementById('empty-state').style.display = 'none';
+
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+
+      const statusClass = r.status === 'found' ? 'found' : r.status === 'not_found' ? 'notfound' : 'error';
+      const statusLabel = r.status === 'found' ? '● Found' : r.status === 'not_found' ? '○ Not Found' : '✕ Error';
+
+      tr.innerHTML = `
+        <td class="platform">${esc(r.platform)}</td>
+        <td class="username-col">${esc(activeUsername)}</td>
+        <td><span class="badge ${statusClass}">${statusLabel}</span></td>
+        <td class="url-col">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>` : '<span style="color:var(--muted)">—</span>'}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function setFilter(f, btn) {
+    activeFilter = f;
+    document.querySelectorAll('.filter-btn').forEach(b => b.className = 'filter-btn');
+    btn.classList.add(f === 'all' ? 'active-all' : f === 'found' ? 'active-found' : 'active-nf');
+    renderTable();
+  }
+
+  async function exportData(format) {
+    if (!currentJobId) return;
+    const url = `/api/jobs/${currentJobId}/export/${format}`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '';
+    a.click();
+  }
+
+  function clearResults() {
+    document.getElementById('results-section').style.display = 'none';
+    allResults = {};
+    currentJobId = null;
+  }
+
+  function resetUI() {
+    document.getElementById('scan-btn').disabled = false;
+    document.getElementById('progress-section').style.display = 'none';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error-alert');
+    document.getElementById('error-msg').textContent = msg;
+    el.style.display = 'flex';
+  }
+
+  function hideError() {
+    document.getElementById('error-alert').style.display = 'none';
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>
